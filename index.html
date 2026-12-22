@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Pedidos de yogurt</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#1d5fb8">
+<style>
+:root{box-sizing:border-box;color-scheme:light;--bg:#eaf2f5;--card:#fff;--ink:#12324a;--soft:#577080;--line:#cbdbe2;--blue:#1d5fb8;--on:#fff;--ok:#1f7a4d;--bad:#b3362c;--m:#d99a00;--t:#5a54b5;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0e1c26;--card:#172a37;--ink:#e8f2f6;--soft:#9db4c1;--line:#2d4655;--blue:#7db4ff;--on:#08192b;--ok:#67cf9b;--bad:#ff9288;--m:#f3bd3c;--t:#aaa4ff}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0e1c26;--card:#172a37;--ink:#e8f2f6;--soft:#9db4c1;--line:#2d4655;--blue:#7db4ff;--on:#08192b;--ok:#67cf9b;--bad:#ff9288;--m:#f3bd3c;--t:#aaa4ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:14px}
+h1{font-size:1.5rem;font-weight:900;margin:0 0 10px}
+h2{margin:0;font-size:1.3rem;font-weight:900}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;min-height:44px}
+button{font-weight:700;cursor:pointer}
+.fechas{display:flex;gap:6px}.fechas input{flex:1;min-width:0}
+#dia{font-weight:700;margin:10px 0}#dia::first-letter{text-transform:uppercase}
+section{background:var(--card);border-radius:16px;padding:12px;margin-bottom:14px;border-top:6px solid var(--c)}
+.m{--c:var(--m)}.t{--c:var(--t)}
+header{display:flex;justify-content:space-between;align-items:center}
+.cupo{width:4.5rem}
+.frascos{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px}
+.frascos i{width:20px;height:28px;border:2px solid var(--c);border-radius:4px 4px 8px 8px;position:relative}
+.frascos i:before{content:"";position:absolute;left:2px;right:2px;top:-6px;height:4px;background:var(--c);border-radius:2px}
+.frascos .x{background:var(--c)}.frascos .s{background:var(--bad);border-color:var(--bad)}
+.libres{margin:4px 0;font-weight:700}
+ol{list-style:none;margin:0;padding:0}
+li{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
+li div{flex:1;min-width:7rem;overflow-wrap:anywhere}
+li small{display:block;color:var(--soft)}li em{display:block;color:var(--bad);font-style:normal;font-weight:700}
+.chk{width:44px;border-radius:50%;color:transparent;border:2px solid var(--ok)}
+.entregado .chk{background:var(--ok);color:var(--card)}
+.entregado b,.cancelado b,.norecogido b{text-decoration:line-through;color:var(--soft)}
+.pag{color:var(--bad);min-width:4.8rem}.pag.si{color:var(--ok)}
+select{font-size:.85rem;max-width:8rem}
+.vacio,.tot{color:var(--soft)}
+.nuevo{display:flex;gap:6px}.nom{flex:1;min-width:0}.cant{width:4rem}
+.nuevo button{background:var(--blue);color:var(--on);border:0}
+.ajustes{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#estado,#aviso{background:var(--card);border:2px solid var(--bad);border-radius:10px;padding:10px}
+#aviso{position:fixed;left:14px;right:14px;bottom:0;margin-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+[hidden]{display:none!important}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;max-width:min(92vw,26rem)}
+dialog button{display:block;width:100%;margin-top:8px}
+dialog input,dialog select{width:100%;margin-top:8px}dialog input[type=checkbox]{width:22px;height:22px;min-height:0;vertical-align:middle}
+</style></head><body>
+<main>
+<h1>Pedidos de yogurt</h1>
+<div class="fechas"><button id="ant" aria-label="Día anterior">‹</button><input type="date" id="fecha" aria-label="Calendario"><button id="sig" aria-label="Día siguiente">›</button><button id="hoy">Hoy</button></div>
+<p id="dia"></p>
+<p id="estado">Cargando…</p>
+<p id="recordar" hidden>Toca «Guardar copia»: no tienes una copia de esta semana.</p>
+<div id="turnos"></div>
+<div class="ajustes"><label>Precio por unidad $ <input id="precio" type="number" min="0" inputmode="numeric" style="width:6rem"></label>
+<button id="copia">Guardar copia</button><button id="rec">Recuperar copia</button><input type="file" id="arch" accept=".json" hidden></div>
+</main>
+<p id="aviso" role="alert" hidden></p>
+<dialog id="dlg"></dialog>
+<datalist id="clientes"></datalist>
+<script>
+const $=s=>document.querySelector(s), DEF={m:10,t:8}, NOM={m:'mañana',t:'tarde'};
+const EST={pendiente:'Pendiente',entregado:'Entregado',cancelado:'Cancelado',norecogido:'No vino'};
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const hoy=()=>iso(new Date());
+const mover=(f,n)=>{const d=new Date(f+'T12:00');d.setDate(d.getDate()+n);return iso(d)};
+const largo=f=>new Date(f+'T12:00').toLocaleDateString('es',{weekday:'long',day:'numeric',month:'long'});
+const plata=n=>'$'+n.toLocaleString('es');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const activo=p=>p.e==='pendiente'||p.e==='entregado';
+const usados=(a,t)=>a.reduce((s,p)=>s+(p.t===t&&activo(p)?p.c:0),0);
+const norm=p=>({f:String(p.f),t:p.t==='t'?'t':'m',n:String(p.n),c:+p.c||0,p:+p.p||0,e:EST[p.e]?p.e:'pendiente',pag:!!p.pag,ts:+p.ts||0});
+let db,fecha=hoy(),peds=[],cupo={...DEF},cfg={precio:750,clientes:[]},okP,okC,okG,off=[],reloj,ocupado;
+
+const K='yogurt';
+let D=JSON.parse(localStorage.getItem(K))||{pedidos:{},cupos:{},config:{}};
+const subs=new Set(),avisar=()=>subs.forEach(f=>f());
+function grabar(){localStorage.setItem(K,JSON.stringify(D));avisar();recordar()}
+addEventListener('storage',e=>{if(e.key===K&&e.newValue){D=JSON.parse(e.newValue);avisar()}});
+const sub=f=>{subs.add(f);f();return()=>subs.delete(f)};
+const snap=(id,d)=>({id,exists:!!d,data:()=>d&&{...d},metadata:{}});
+const ref=(c,id)=>({set:async v=>{D[c][id]=v;grabar()},update:async v=>{D[c][id]={...D[c][id],...v};grabar()},onSnapshot:f=>sub(()=>f(snap(id,D[c][id])))});
+const col=(c,q)=>({doc:id=>ref(c,id),add:v=>ref(c,Date.now().toString(36)+Math.random().toString(36).slice(2,7)).set(v),where:(k,o,v)=>col(c,[k,v]),
+ onSnapshot:f=>sub(()=>f({docs:Object.entries(D[c]).filter(([,d])=>d[q[0]]===q[1]).map(([i,d])=>snap(i,d)),metadata:{}}))});
+const local={collection:c=>col(c),doc:p=>ref(...p.split('/'))};
+const lista=c=>Object.entries(D[c]).map(([id,d])=>({id,...d}));
+function recordar(){$('#recordar').hidden=!lista('pedidos').length||Date.now()-localStorage.getItem(K+'-copia')<6048e5}
+function aviso(x){const a=$('#aviso');a.textContent=x;a.hidden=false;clearTimeout(a.t);a.t=setTimeout(()=>a.hidden=true,5000)}
+async function guardar(fn){try{await fn()}catch(e){aviso('No se pudo guardar en el teléfono. Revisa que haya espacio.')}}
+const listo=()=>okP&&okC&&okG;
+function preguntar(texto,ops){const d=$('#dlg'),p=document.createElement('p');p.textContent=texto;d.replaceChildren(p);
+ for(const [l,fn] of [...ops,['Volver']]){const b=document.createElement('button');b.textContent=l;b.onclick=()=>{d.close();if(fn)guardar(fn)};d.append(b)}
+ d.showModal()}
+
+for(const t of ['m','t'])$('#turnos').insertAdjacentHTML('beforeend',`<section id="s${t}" class="${t}" data-t="${t}"><header><h2>${t==='m'?'Mañana':'Tarde'}</h2><label>Cupo <input class="cupo" type="number" min="0" max="200" inputmode="numeric"></label></header><div class="frascos" aria-hidden="true"></div><p class="libres"></p><ol></ol><p class="tot"></p><div class="nuevo"><input class="nom" list="clientes" placeholder="Nombre del cliente" aria-label="Nombre"><input class="cant" type="number" min="1" max="100" value="1" inputmode="numeric" aria-label="Cantidad"><button data-a="add">Anotar</button></div></section>`);
+
+function pintar(){
+ $('#estado').hidden=listo(); if(listo())clearTimeout(reloj);
+ $('#dia').textContent=largo(fecha)+(fecha===hoy()?' (hoy)':'');
+ for(const t of ['m','t']){
+  const s=$('#s'+t),u=usados(peds,t),max=cupo[t],lista=peds.filter(p=>p.t===t),i=s.querySelector('.cupo');
+  if(document.activeElement!==i)i.value=max;
+  s.querySelector('.frascos').innerHTML=Array.from({length:Math.min(Math.max(max,u),60)},(_,k)=>`<i class="${k<u?(k<max?'x':'s'):''}"></i>`).join('');
+  s.querySelector('.libres').textContent=u<max?'Quedan '+(max-u):u===max?'Turno lleno':'Hay '+(u-max)+' de más';
+  let ac=0,tot=0,debe=0;
+  s.querySelector('ol').innerHTML=lista.map(p=>{if(activo(p)){ac+=p.c;tot+=p.c*p.p;if(!p.pag)debe+=p.c*p.p}
+   return `<li class="${p.e}" data-id="${esc(p.id)}"><button class="chk" data-a="ent" aria-label="Entregado" aria-pressed="${p.e==='entregado'}">✓</button><div><b>${esc(p.n)}</b><small>${p.c} ${p.c===1?'unidad':'unidades'}, ${plata(p.c*p.p)}</small>${p.e==='pendiente'&&ac>max?'<em>No alcanza el cupo: avisar</em>':''}</div><button class="pag ${p.pag?'si':''}" data-a="pag">${p.pag?'Pagado':'Debe'}</button><select aria-label="Estado">${Object.entries(EST).map(([k,v])=>`<option value="${k}" ${k===p.e?'selected':''}>${v}</option>`).join('')}</select></li>`}).join('')||'<li class="vacio">Aún no hay pedidos. Anota el primero abajo.</li>';
+  s.querySelector('.tot').textContent=`Total ${plata(tot)}, por cobrar ${plata(debe)}`;
+ }
+}
+function ver(f){
+ fecha=f;$('#fecha').value=f;off.forEach(x=>x());off=[];peds=[];cupo={...DEF};okP=okC=false;pintar();
+ if(!db)return;
+ clearTimeout(reloj);reloj=setTimeout(fallo,10000);
+ off=[db.collection('pedidos').where('f','==',f).onSnapshot(s=>{peds=s.docs.map(d=>({...norm(d.data()),id:d.id})).sort((a,b)=>a.ts-b.ts);if(!s.metadata.fromCache)okP=true;pintar()},fallo),
+  db.doc('cupos/'+f).onSnapshot(k=>{cupo={...DEF,...k.data()};if(!k.metadata.fromCache)okC=true;pintar()},fallo)];
+}
+function fallo(){const e=$('#estado');e.hidden=false;e.textContent='No se pudieron leer los datos.'}
+
+const libresDe=(f,t)=>({...DEF,...D.cupos[f]})[t]-usados(lista('pedidos').filter(p=>p.f===f),t);
+function elegir(f,t,c,libres,fin){
+ const d=$('#dlg');let partir=libres>0;
+ const el=(tag,txt,p={})=>{const e=Object.assign(document.createElement(tag),{textContent:txt},p);d.append(e);return e};
+ function dibujar(){
+  const q=partir?c-libres:c,ir=x=>{d.close();guardar(()=>fin(partir?[{f,t,c:libres},x]:[x]))};
+  d.replaceChildren();el('p',`En este turno quedan ${Math.max(libres,0)} y piden ${c}.`);
+  if(libres>0){const l=el('label',''),k=document.createElement('input');k.type='checkbox';k.checked=partir;k.onchange=()=>{partir=k.checked;dibujar()};l.append(k,` Apartar ${libres} aquí y pasar solo el resto`)}
+  el('p',`¿Para cuándo ${q} ${q===1?'unidad':'unidades'}?`);
+  let g=f,u=t,n=0;
+  for(let i=0;i<60&&n<4;i++){if(u==='m')u='t';else{u='m';g=mover(g,1)}
+   const hay=libresDe(g,u);if(hay>=q){const x={f:g,t:u,c:q};el('button',`${largo(g)} por la ${NOM[u]} (quedan ${hay})`,{onclick:()=>ir(x)});n++}}
+  el('p','O elige otra fecha:');
+  const fe=el('input','',{type:'date',min:f,value:mover(f,2)}),tu=el('select','');
+  tu.add(new Option('Por la mañana','m'));tu.add(new Option('Por la tarde','t'));
+  const err=el('p','');
+  el('button','Usar esta fecha',{onclick:()=>{const g=fe.value,u=tu.value;
+   if(!g||g<f||(g===f&&u===t)||libresDe(g,u)<q)return err.textContent='Ese turno no sirve o no tiene espacio.';ir({f:g,t:u,c:q})}});
+  el('button','Volver',{onclick:()=>d.close()});
+ }
+ dibujar();d.showModal();
+}
+async function crear(partes,n){
+ for(const x of partes)await db.collection('pedidos').add({...x,n,p:cfg.precio,e:'pendiente',pag:false,ts:Date.now()});
+ if(!cfg.clientes.includes(n)){cfg.clientes=[...cfg.clientes,n];await db.doc('config/general').set(cfg)}
+ aviso('Anotado: '+n);
+}
+async function anotar(s){
+ const t=s.dataset.t,f=fecha,N=s.querySelector('.nom'),C=s.querySelector('.cant'),n=N.value.trim(),c=Math.floor(+C.value);
+ if(!listo())return aviso('Espera a que cargue la lista.');
+ if(!n||!(c>0&&c<=100))return aviso('Escribe el nombre y una cantidad de 1 a 100.');
+ const libres=Math.max(cupo[t]-usados(peds,t),0),fin=async p=>{N.value='';C.value=1;await crear(p,n)};
+ if(c<=libres)return fin([{f,t,c}]);
+ elegir(f,t,c,libres,fin);
+}
+$('#turnos').onclick=e=>{
+ const b=e.target.closest('[data-a]');if(!b)return;
+ const s=b.closest('section');
+ if(b.dataset.a==='add'){if(!ocupado){ocupado=true;guardar(()=>anotar(s)).finally(()=>ocupado=false)}return}
+ const p=peds.find(x=>x.id===b.closest('li').dataset.id);
+ guardar(()=>db.collection('pedidos').doc(p.id).update(b.dataset.a==='pag'?{pag:!p.pag}:{e:p.e==='entregado'?'pendiente':'entregado'}));
+};
+$('#turnos').onchange=e=>{
+ const x=e.target;
+ if(x.matches('select'))guardar(()=>db.collection('pedidos').doc(x.closest('li').dataset.id).update({e:x.value}));
+ if(x.matches('.cupo')){if(!listo()||x.value==='')return pintar();cupo={...cupo,[x.closest('section').dataset.t]:Math.max(0,Math.min(200,Math.floor(+x.value)))};guardar(()=>db.doc('cupos/'+fecha).set(cupo));pintar()}
+};
+$('#precio').onchange=e=>{const v=+e.target.value;if(!okG||!(v>0))return e.target.value=cfg.precio;cfg={...cfg,precio:v};guardar(()=>db.doc('config/general').set(cfg))};
+$('#ant').onclick=()=>ver(mover(fecha,-1));$('#sig').onclick=()=>ver(mover(fecha,1));$('#hoy').onclick=()=>ver(hoy());
+$('#fecha').onchange=e=>e.target.value&&ver(e.target.value);
+
+$('#copia').onclick=()=>{
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({pedidos:lista('pedidos'),cupos:lista('cupos'),cfg})],{type:'application/json'}));
+ a.download=`copia-yogurt-${hoy()}.json`;a.click();
+ localStorage.setItem(K+'-copia',Date.now());recordar();aviso('Copia guardada en Descargas.');
+};
+$('#rec').onclick=()=>$('#arch').click();
+$('#arch').onchange=async e=>{
+ const file=e.target.files[0];e.target.value='';if(!file||!listo())return;
+ let d;try{d=JSON.parse(await file.text());if(!Array.isArray(d.pedidos))throw 0}catch(x){return aviso('Ese archivo no es una copia válida.')}
+ preguntar(`La copia tiene ${d.pedidos.length} pedidos. Los que coincidan volverán a como estaban en la copia.`,[['Recuperar',async()=>{
+  for(const p of d.pedidos)D.pedidos[p.id]=norm(p);
+  for(const k of d.cupos||[])D.cupos[k.id]={m:+k.m,t:+k.t};
+  if(d.cfg){cfg={precio:+d.cfg.precio||750,clientes:(d.cfg.clientes||[]).map(String)};D.config.general=cfg}
+  grabar();aviso('Copia recuperada.');
+ }]]);
+};
+
+db=local;
+ db.doc('config/general').onSnapshot(c=>{cfg={precio:750,clientes:[],...c.data()};if(!c.metadata.fromCache)okG=true;
+  if(document.activeElement!==$('#precio'))$('#precio').value=cfg.precio;
+  $('#clientes').innerHTML=cfg.clientes.map(n=>`<option value="${esc(n)}">`).join('');pintar()},fallo);
+ ver(fecha);recordar();
+navigator.storage?.persist?.();
+navigator.serviceWorker?.register('sw.js');
+</script></body></html>
